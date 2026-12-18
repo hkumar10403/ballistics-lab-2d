@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0e12">
+  <meta name="description" content="BALLISTICS LAB - Polished, tactile, physics-driven 2D shooting range and firearms ballistics simulator with procedural Web Audio.">
+  <title>BALLISTICS LAB // 2D Firearms & Ballistics Simulator</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app-container">
+
+    <!-- Top Tactical Header & Mode Switcher -->
+    <header id="top-nav">
+      <div class="brand-section">
+        <div class="brand-icon">BL</div>
+        <div class="brand-title">BALLISTICS LAB <span>v2.0</span></div>
+      </div>
+
+      <nav class="mode-selector">
+        <button class="mode-btn active" data-mode="free_fire">SANDBOX</button>
+        <button class="mode-btn" data-mode="steel_challenge">STEEL CHALLENGE</button>
+        <button class="mode-btn" data-mode="clay_launcher">AERIAL CLAYS</button>
+        <button class="mode-btn" data-mode="ricochet">RICOCHET BANK</button>
+      </nav>
+
+      <div class="quick-tools">
+        <button id="btn-reset" class="tool-btn" title="Reset Range Targets">RESET</button>
+        <button id="btn-mute" class="tool-btn" title="Mute/Unmute Audio (M)">SFX: ON</button>
+        <button id="btn-copy-scorecard" class="tool-btn highlight" title="Copy Tactical Scorecard">SHARE SCORE</button>
+      </div>
+    </header>
+
+    <!-- Main Viewport Area with Ballistics Canvas -->
+    <main id="viewport-area">
+      <canvas id="ballisticsCanvas"></canvas>
+
+      <!-- HUD Status Bar (Live Stats) -->
+      <div class="hud-status-bar">
+        <div class="hud-stat-box">
+          <span class="stat-label">SCORE</span>
+          <span id="hud-score" class="stat-value score">0</span>
+        </div>
+        <div class="hud-stat-box">
+          <span class="stat-label">STREAK</span>
+          <span id="hud-combo" class="stat-value combo">0x</span>
+        </div>
+        <div class="hud-stat-box">
+          <span class="stat-label">ACCURACY</span>
+          <span id="hud-acc" class="stat-value">100%</span>
+        </div>
+        <div class="hud-stat-box">
+          <span class="stat-label" id="hud-timer-label">MODE</span>
+          <span id="hud-timer" class="stat-value timer">FREE</span>
+        </div>
+        <div class="hud-stat-box">
+          <span class="stat-label">RANK</span>
+          <span id="hud-rank" class="stat-value rank">-</span>
+        </div>
+      </div>
+
+      <!-- Bullet-Time Slow-Mo Focus Gauge -->
+      <div class="slowmo-gauge-container">
+        <span class="slowmo-label">BULLET-TIME</span>
+        <div class="slowmo-bar-bg">
+          <div id="slowmo-fill" class="slowmo-bar-fill"></div>
+        </div>
+      </div>
+
+      <!-- Active Tactical Reload Indicator Bar -->
+      <div id="active-reload-container">
+        <div class="reload-track">
+          <div id="reload-sweet" class="reload-sweet-zone" style="left: 45%; width: 20%;"></div>
+          <div id="reload-cursor" class="reload-cursor" style="left: 0%;"></div>
+        </div>
+        <div id="reload-feedback" class="reload-feedback"></div>
+      </div>
+
+      <!-- Toast Notification for Scorecard Copy -->
+      <div id="toast-notice">SCORECARD COPIED TO CLIPBOARD!</div>
+
+      <!-- Title & Controls Modal Overlay -->
+      <div id="welcome-overlay">
+        <div class="welcome-modal">
+          <div class="welcome-title">BALLISTICS <span>LAB</span></div>
+          <div class="welcome-subtitle">TACTICAL 2D FIREARMS & BALLISTICS SIMULATOR</div>
+
+          <div class="controls-grid">
+            <div class="control-item"><span class="control-key">AIM</span> Mouse Move / Touch Drag</div>
+            <div class="control-item"><span class="control-key">FIRE</span> Left Click / [FIRE] Button</div>
+            <div class="control-item"><span class="control-key">R</span> Active Reload (Hit Green Zone!)</div>
+            <div class="control-item"><span class="control-key">SPACE / RMB</span> Bullet-Time Slow-Mo</div>
+            <div class="control-item"><span class="control-key">1, 2, 3</span> Switch P226 / M870 / M24</div>
+            <div class="control-item"><span class="control-key">L</span> Toggle P226 Red Laser Sight</div>
+          </div>
+
+          <button id="btn-start-sim" class="btn-start">ENTER SHOOTING RANGE</button>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Tactical Deck (Weapon Cards & Touch Buttons) -->
+    <footer id="bottom-deck">
+      <!-- 3 Detailed Firearms -->
+      <div class="weapon-tabs">
+        <div class="weapon-card active" data-weapon="p226">
+          <span class="weapon-key-badge">[1] 9MM</span>
+          <span class="weapon-title">P226 TACTICAL</span>
+          <span class="weapon-ammo-readout" id="tab-ammo-p226">15 / 15</span>
+        </div>
+        <div class="weapon-card" data-weapon="m870">
+          <span class="weapon-key-badge">[2] 12GA</span>
+          <span class="weapon-title">M870 SHOTGUN</span>
+          <span class="weapon-ammo-readout" id="tab-ammo-m870">7 / 7</span>
+        </div>
+        <div class="weapon-card" data-weapon="m24">
+          <span class="weapon-key-badge">[3] .308</span>
+          <span class="weapon-title">M24 SNIPER</span>
+          <span class="weapon-ammo-readout" id="tab-ammo-m24">5 / 5</span>
+        </div>
+      </div>
+
+      <!-- Center Digital Ammo Counter -->
+      <div class="center-ammo-display">
+        <span id="center-ammo-current" class="ammo-count-current">15</span>
+        <span id="center-ammo-max" class="ammo-count-max">/ 15</span>
+      </div>
+
+      <!-- Mobile & PC Touch Controls Cluster -->
+      <div class="touch-action-cluster">
+        <button id="btn-laser-toggle" class="action-btn btn-laser" title="Toggle Laser Sight (L)">LASER</button>
+        <button id="btn-slowmo-toggle" class="action-btn btn-slowmo" title="Bullet-Time Focus (Space / RMB)">SLOW-MO</button>
+        <button id="btn-reload-action" class="action-btn btn-reload" title="Active Reload (R)">RELOAD</button>
+        <button id="btn-fire-action" class="action-btn btn-fire" title="Fire Weapon (Left Click)">FIRE</button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Simulation Engines -->
+  <script src="audio.js"></script>
+  <script src="guns.js"></script>
+  <script src="range.js"></script>
+
+  <!-- Main Game Loop & Interaction Wiring -->
+  <script>
+    (function() {
+      // Elements
+      const canvas = document.getElementById('ballisticsCanvas');
+      const ctx = canvas.getContext('2d');
+      const viewport = document.getElementById('viewport-area');
+
+      // HUD Elements
+      const hudScore = document.getElementById('hud-score');
+      const hudCombo = document.getElementById('hud-combo');
+      const hudAcc = document.getElementById('hud-acc');
+      const hudTimer = document.getElementById('hud-timer');
+      const hudTimerLabel = document.getElementById('hud-timer-label');
+      const hudRank = document.getElementById('hud-rank');
+      const slowmoFill = document.getElementById('slowmo-fill');
+
+      // Ammo Elements
+      const ammoCurrent = document.getElementById('center-ammo-current');
+      const ammoMax = document.getElementById('center-ammo-max');
+      const tabAmmoP226 = document.getElementById('tab-ammo-p226');
+      const tabAmmoM870 = document.getElementById('tab-ammo-m870');
+      const tabAmmoM24 = document.getElementById('tab-ammo-m24');
+
+      // Reload UI Elements
+      const activeReloadBox = document.getElementById('active-reload-container');
+      const reloadSweet = document.getElementById('reload-sweet');
+      const reloadCursor = document.getElementById('reload-cursor');
+      const reloadFeedback = document.getElementById('reload-feedback');
+
+      // Buttons
+      const btnFire = document.getElementById('btn-fire-action');
+      const btnReload = document.getElementById('btn-reload-action');
+      const btnSlowmo = document.getElementById('btn-slowmo-toggle');
+      const btnLaser = document.getElementById('btn-laser-toggle');
+      const btnReset = document.getElementById('btn-reset');
+      const btnMute = document.getElementById('btn-mute');
+      const btnCopyScore = document.getElementById('btn-copy-scorecard');
+      const toastNotice = document.getElementById('toast-notice');
+      const welcomeOverlay = document.getElementById('welcome-overlay');
+      const btnStartSim = document.getElementById('btn-start-sim');
+
+      // Initialize Simulation Engines
+      const weaponManager = new WeaponManager(canvas);
+      const range = new BallisticsRange(canvas, weaponManager);
+
+      // Canvas Scaling & DPI
+      function resize() {
+        const rect = viewport.getBoundingClientRect();
+        canvas.width = rect.width;
+        canvas.height = rect.height;
+        range.initLayout();
+      }
+      window.addEventListener('resize', resize);
+      resize();
+
+      // Audio resume on first gesture
+      function ensureAudio() {
+        if (window.audioEngine) window.audioEngine.ensureReady();
+      }
+      window.addEventListener('pointerdown', ensureAudio, { once: true });
+      window.addEventListener('keydown', ensureAudio, { once: true });
+
+      // Dismiss Welcome Overlay
+      btnStartSim.addEventListener('click', () => {
+        ensureAudio();
+        welcomeOverlay.classList.add('hidden');
+      });
+
+      // Coordinate helper
+      function getCoords(e) {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: Math.max(0, Math.min(canvas.width, clientX - rect.left)),
+          y: Math.max(0, Math.min(canvas.height, clientY - rect.top))
+        };
+      }
+
+      // Mouse Aiming
+      viewport.addEventListener('mousemove', (e) => {
+        const pt = getCoords(e);
+        weaponManager.targetAim.x = pt.x;
+        weaponManager.targetAim.y = pt.y;
+      });
+
+      // Canvas Click to Fire
+      viewport.addEventListener('mousedown', (e) => {
+        if (e.target !== canvas) return;
+        if (e.button === 0) { // Left click
+          ensureAudio();
+          const pt = getCoords(e);
+          weaponManager.targetAim.x = pt.x;
+          weaponManager.targetAim.y = pt.y;
+          const fired = weaponManager.triggerFire(pt.x, pt.y);
+          if (fired) range.recordShotFired();
+        } else if (e.button === 2) { // Right click slow-mo
+          e.preventDefault();
+          weaponManager.toggleSlowMo();
+          btnSlowmo.classList.toggle('active', weaponManager.isSlowMo);
+        }
+      });
+      viewport.addEventListener('contextmenu', (e) => e.preventDefault());
+
+      // Touch Drag Aiming on Viewport
+      viewport.addEventListener('touchstart', (e) => {
+        if (e.target === canvas) {
+          ensureAudio();
+          const pt = getCoords(e);
+          weaponManager.targetAim.x = pt.x;
+          weaponManager.targetAim.y = pt.y;
+        }
+      }, { passive: false });
+
+      viewport.addEventListener('touchmove', (e) => {
+        if (e.target === canvas) {
+          e.preventDefault();
+          const pt = getCoords(e);
+          weaponManager.targetAim.x = pt.x;
+          weaponManager.targetAim.y = pt.y;
+        }
+      }, { passive: false });
+
+      // Fire Button
+      btnFire.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        ensureAudio();
+        const fired = weaponManager.triggerFire(weaponManager.targetAim.x, weaponManager.targetAim.y);
+        if (fired) range.recordShotFired();
+      });
+
+      // Reload Button
+      btnReload.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        ensureAudio();
+        weaponManager.startReload();
+      });
+
+      // Slow-Mo Button
+      btnSlowmo.addEventListener('click', () => {
+        ensureAudio();
+        const active = weaponManager.toggleSlowMo();
+        btnSlowmo.classList.toggle('active', active);
+      });
+
+      // Laser Toggle Button
+      btnLaser.addEventListener('click', () => {
+        ensureAudio();
+        const active = weaponManager.toggleLaser();
+        btnLaser.classList.toggle('active', active);
+      });
+
+      // Reset Button
+      btnReset.addEventListener('click', () => {
+        ensureAudio();
+        range.setMode(range.mode);
+        if (window.audioEngine) window.audioEngine.playMechanicalClick(0.6, 1500);
+      });
+
+      // Mute Toggle Button
+      btnMute.addEventListener('click', () => {
+        ensureAudio();
+        const isMuted = window.audioEngine.toggleMute();
+        btnMute.textContent = isMuted ? 'SFX: MUTED' : 'SFX: ON';
+      });
+
+      // Copy Scorecard Button
+      btnCopyScore.addEventListener('click', () => {
+        const text = range.generateScorecardText();
+        navigator.clipboard.writeText(text).then(() => {
+          showToast('SCORECARD COPIED TO CLIPBOARD!');
+          if (window.audioEngine) window.audioEngine.playUIPop();
+        }).catch(() => {
+          showToast('SCORE: ' + range.score + ' PTS');
+        });
+      });
+
+      function showToast(msg) {
+        toastNotice.textContent = msg;
+        toastNotice.classList.add('show');
+        setTimeout(() => toastNotice.classList.remove('show'), 2200);
+      }
+
+      // Mode Selector Tabs
+      const modeButtons = document.querySelectorAll('.mode-btn');
+      modeButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+          ensureAudio();
+          modeButtons.forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          const mode = btn.dataset.mode;
+          range.setMode(mode);
+          if (window.audioEngine) window.audioEngine.playMechanicalClick(0.5, 1800);
+        });
+      });
+
+      // Weapon Selector Cards
+      const weaponCards = document.querySelectorAll('.weapon-card');
+      weaponCards.forEach(card => {
+        card.addEventListener('click', () => {
+          ensureAudio();
+          const weaponId = card.dataset.weapon;
+          selectWeaponUI(weaponId);
+        });
+      });
+
+      function selectWeaponUI(weaponId) {
+        weaponManager.selectWeapon(weaponId);
+        weaponCards.forEach(c => {
+          c.classList.toggle('active', c.dataset.weapon === weaponId);
+        });
+        // Update laser button visibility/state
+        btnLaser.style.display = weaponManager.current.supportsLaser ? 'flex' : 'none';
+        btnLaser.classList.toggle('active', weaponManager.current.laserActive);
+      }
+
+      // Keyboard Shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (welcomeOverlay && !welcomeOverlay.classList.contains('hidden') && e.code === 'Enter') {
+          welcomeOverlay.classList.add('hidden');
+          return;
+        }
+
+        switch (e.code) {
+          case 'Digit1':
+            selectWeaponUI('p226');
+            break;
+          case 'Digit2':
+            selectWeaponUI('m870');
+            break;
+          case 'Digit3':
+            selectWeaponUI('m24');
+            break;
+          case 'KeyR':
+            weaponManager.startReload();
+            break;
+          case 'KeyL':
+            if (weaponManager.current.supportsLaser) {
+              const active = weaponManager.toggleLaser();
+              btnLaser.classList.toggle('active', active);
+            }
+            break;
+          case 'Space':
+            e.preventDefault();
+            const active = weaponManager.toggleSlowMo();
+            btnSlowmo.classList.toggle('active', active);
+            break;
+          case 'KeyM':
+            const isMuted = window.audioEngine.toggleMute();
+            btnMute.textContent = isMuted ? 'SFX: MUTED' : 'SFX: ON';
+            break;
+          case 'KeyP':
+            if (range.mode === 'clay_launcher') {
+              range.launchClay(true);
+            }
+            break;
+          case 'KeyC':
+            btnCopyScore.click();
+            break;
+        }
+      });
+
+      // Main Game Loop (60 FPS)
+      let lastTime = performance.now();
+
+      function gameLoop(currentTime) {
+        requestAnimationFrame(gameLoop);
+
+        const dt = Math.min(0.1, (currentTime - lastTime) / 1000);
+        lastTime = currentTime;
+
+        // Update Systems
+        weaponManager.update(dt, range.groundY);
+        range.update(dt);
+
+        // Update HUD elements
+        hudScore.textContent = range.score.toLocaleString();
+        hudCombo.textContent = range.combo > 0 ? `${range.combo}x` : '0x';
+        hudAcc.textContent = `${range.accuracy}%`;
+
+        if (range.mode === 'steel_challenge') {
+          hudTimerLabel.textContent = 'TIME';
+          hudTimer.textContent = range.isTimedCourseActive ? `${range.timer.toFixed(1)}s` : 'DONE';
+          hudRank.textContent = range.getRank();
+        } else {
+          hudTimerLabel.textContent = 'MODE';
+          hudTimer.textContent = range.mode.replace('_', ' ').toUpperCase();
+          hudRank.textContent = '-';
+        }
+
+        // Slow-Mo Focus Gauge
+        const focusPercent = (weaponManager.focus / weaponManager.focusMax) * 100;
+        slowmoFill.style.width = `${focusPercent}%`;
+        btnSlowmo.classList.toggle('active', weaponManager.isSlowMo);
+
+        // Ammo Display updates
+        const curW = weaponManager.current;
+        ammoCurrent.textContent = curW.currentAmmo;
+        ammoMax.textContent = `/ ${curW.magCapacity}`;
+        tabAmmoP226.textContent = `${weaponManager.weapons.p226.currentAmmo} / ${weaponManager.weapons.p226.magCapacity}`;
+        tabAmmoM870.textContent = `${weaponManager.weapons.m870.currentAmmo} / ${weaponManager.weapons.m870.magCapacity}`;
+        tabAmmoM24.textContent = `${weaponManager.weapons.m24.currentAmmo} / ${weaponManager.weapons.m24.magCapacity}`;
+
+        // Active Reload Bar UI
+        const ar = weaponManager.activeReload;
+        if (weaponManager.isReloading && ar.active) {
+          activeReloadBox.classList.add('visible');
+          reloadSweet.style.left = `${ar.sweetStart * 100}%`;
+          reloadSweet.style.width = `${(ar.sweetEnd - ar.sweetStart) * 100}%`;
+          reloadCursor.style.left = `${Math.min(100, ar.progress * 100)}%`;
+        } else {
+          activeReloadBox.classList.remove('visible');
+        }
+
+        if (ar.feedbackTimer > 0) {
+          reloadFeedback.textContent = ar.feedbackText;
+          reloadFeedback.style.color = ar.feedbackColor;
+        } else {
+          reloadFeedback.textContent = '';
+        }
+
+        // Render Canvas
+        ctx.save();
+        // Camera Shake
+        if (weaponManager.cameraShake.trauma > 0) {
+          ctx.translate(weaponManager.cameraShake.x, weaponManager.cameraShake.y);
+        }
+
+        // Clear Viewport
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Draw Range Environment & Targets
+        range.draw(ctx);
+
+        // Draw Weapons, Projectiles, Shell Casings & Lighting
+        weaponManager.draw(ctx, range.groundY);
+
+        // Draw Custom Crosshair
+        drawTacticalReticle(ctx, weaponManager.targetAim.x, weaponManager.targetAim.y, curW.type);
+
+        ctx.restore();
+      }
+
+      function drawTacticalReticle(ctx, x, y, weaponType) {
+        ctx.save();
+        ctx.strokeStyle = weaponType === 'sniper' ? '#00e676' : '#ffd54f';
+        ctx.lineWidth = 1.5;
+
+        // Outer ring
+        ctx.beginPath();
+        ctx.arc(x, y, 16, 0, Math.PI * 2);
+        ctx.stroke();
+
+        // Crosshairs
+        const gap = 5;
+        const len = 12;
+
+        ctx.beginPath();
+        // Top
+        ctx.moveTo(x, y - gap);
+        ctx.lineTo(x, y - gap - len);
+        // Bottom
+        ctx.moveTo(x, y + gap);
+        ctx.lineTo(x, y + gap + len);
+        // Left
+        ctx.moveTo(x - gap, y);
+        ctx.lineTo(x - gap - len, y);
+        // Right
+        ctx.moveTo(x + gap, y);
+        ctx.lineTo(x + gap + len, y);
+        ctx.stroke();
+
+        // Center dot
+        ctx.beginPath();
+        ctx.arc(x, y, 2, 0, Math.PI * 2);
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.fill();
+
+        ctx.restore();
+      }
+
+      // Start Simulation Loop
+      requestAnimationFrame(gameLoop);
+
+      // Register Service Worker for Offline PWA Play
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register('sw.js').catch(() => {});
+        });
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+{
+  "name": "Ballistics Lab 2D",
+  "short_name": "BallisticsLab",
+  "start_url": "index.html",
+  "display": "fullscreen",
+  "background_color": "#0a0e12",
+  "theme_color": "#ffb300",
+  "icons": [
+    {
+      "src": "assets/icon.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}
