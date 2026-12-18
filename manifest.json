@@ -1,15 +1,33 @@
 {
   "name": "Ballistics Lab 2D",
   "short_name": "BallisticsLab",
-  "start_url": "index.html",
+  "description": "BALLISTICS LAB - a physics-driven 2D shooting range and firearms ballistics simulator with procedural Web Audio.",
+  "id": "/ballistics-lab-2d/",
+  "start_url": "./index.html?autostart=1",
+  "scope": "./",
   "display": "fullscreen",
+  "orientation": "any",
   "background_color": "#0a0e12",
   "theme_color": "#ffb300",
+  "categories": ["games", "entertainment"],
   "icons": [
     {
-      "src": "assets/icon.png",
+      "src": "assets/icon-192.png",
       "sizes": "192x192",
-      "type": "image/png"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ]
 }

@@ -7,6 +7,67 @@
  * 4. Steel Ricochet Range (Angled armor plates reflecting bullets for trick bank shots behind cover)
  */
 
+/**
+ * Continuous (swept) collision helpers.
+ * High-velocity rounds travel 40-60px per frame, so a naive point-in-shape test
+ * lets bullets tunnel straight through targets. These helpers test the whole
+ * segment travelled during the frame.
+ */
+function sweptCircleHit(p1, p2, cx, cy, radius) {
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  const fx = p1.x - cx;
+  const fy = p1.y - cy;
+  const a = dx * dx + dy * dy;
+
+  if (a === 0) {
+    return (fx * fx + fy * fy) <= radius * radius ? 0 : -1;
+  }
+
+  let t = -(fx * dx + fy * dy) / a;
+  t = Math.max(0, Math.min(1, t));
+  const nx = p1.x + dx * t - cx;
+  const ny = p1.y + dy * t - cy;
+  return (nx * nx + ny * ny) <= radius * radius ? t : -1;
+}
+
+function sweptRectHit(p1, p2, left, top, right, bottom) {
+  const dx = p2.x - p1.x;
+  const dy = p2.y - p1.y;
+  let tMin = 0;
+  let tMax = 1;
+
+  const axis = (p, d, lo, hi) => {
+    if (Math.abs(d) < 1e-8) {
+      return p >= lo && p <= hi;
+    }
+    let t1 = (lo - p) / d;
+    let t2 = (hi - p) / d;
+    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+    tMin = Math.max(tMin, t1);
+    tMax = Math.min(tMax, t2);
+    return tMax >= tMin;
+  };
+
+  if (!axis(p1.x, dx, left, right)) return -1;
+  if (!axis(p1.y, dy, top, bottom)) return -1;
+  return tMin;
+}
+
+function sweptEllipseHit(p1, p2, cx, cy, rx, ry, extra = 0) {
+  // Transform into unit-circle space, then reuse the circle sweep.
+  const ax = (p1.x - cx) / rx;
+  const ay = (p1.y - cy) / ry;
+  const bx = (p2.x - cx) / rx;
+  const by = (p2.y - cy) / ry;
+  const radius = 1 + extra / Math.min(rx, ry);
+  return sweptCircleHit({ x: ax, y: ay }, { x: bx, y: by }, 0, 0, radius);
+}
+
+function pointOnSegment(p1, p2, t) {
+  return { x: p1.x + (p2.x - p1.x) * t, y: p1.y + (p2.y - p1.y) * t };
+}
+
 class Particle {
   constructor(x, y, vx, vy, color, radius, life, gravity = 600) {
     this.x = x;
@@ -504,12 +565,12 @@ class ExplosiveBarrelTarget {
     };
   }
 
-  update(dt, range) {
+  update(dt, groundY, range) {
     if (this.destroyed) return;
     if (this.health < 3) {
       // Leaking sparks / flame
       this.leakTimer -= dt;
-      if (this.leakTimer <= 0) {
+      if (this.leakTimer <= 0 && range && range.particles) {
         this.leakTimer = 0.08;
         range.particles.push(new Particle(
           this.x + (Math.random() * 20 - 10),
@@ -742,6 +803,7 @@ class BallisticsRange {
     this.shotsHit = 0;
     this.combo = 0;
     this.maxCombo = 0;
+    this.bankShots = 0;
     this.timer = 0;
     this.isTimedCourseActive = false;
     this.courseDuration = 30.0;
@@ -784,7 +846,9 @@ class BallisticsRange {
     this.mode = mode;
     this.targets = [];
     this.ricochetPlates = [];
+    this.bottleShelf = null;
     this.combo = 0;
+    this.bankShots = 0;
 
     if (mode === 'free_fire') {
       this.setupFreeFireSandbox();
@@ -801,23 +865,25 @@ class BallisticsRange {
     const w = this.canvas.width;
     const gY = this.groundY;
 
-    // 1. Steel Reactive Gongs & Poppers
-    this.targets.push(new SteelPlateTarget(w * 0.42, gY - 60, 26, false));
-    this.targets.push(new SteelPlateTarget(w * 0.58, gY - 90, 20, false));
-    this.targets.push(new SteelPlateTarget(w * 0.72, gY - 50, 28, true)); // Popper
+    // 1. Steel Reactive Gongs & Poppers (staggered so they never blanket the
+    //    firing line to the bottles and barrels behind them)
+    this.targets.push(new SteelPlateTarget(w * 0.38, gY - 90, 26, false));
+    this.targets.push(new SteelPlateTarget(w * 0.50, gY - 120, 20, false));
+    this.targets.push(new SteelPlateTarget(w * 0.60, gY - 60, 28, true)); // Popper
 
-    // 2. Shelf with Glass Bottles
-    const shelfX = w * 0.82;
+    // 2. Elevated shelf of glass bottles (above the plate line so it stays
+    //    reachable from the firing bench)
+    this.bottleShelf = { x: w * 0.80, y: gY - 230, width: 128, height: 8 };
     for (let i = 0; i < 4; i++) {
-      this.targets.push(new GlassBottleTarget(shelfX + i * 26, gY - 140));
+      this.targets.push(new GlassBottleTarget(this.bottleShelf.x + i * 26, this.bottleShelf.y));
     }
 
     // 3. Swinging Pendulum Bullseye
     this.targets.push(new SwingingPendulumTarget(w * 0.5, 40, Math.min(180, gY * 0.4)));
 
     // 4. Explosive Red Barrels
-    this.targets.push(new ExplosiveBarrelTarget(w * 0.65, gY));
-    this.targets.push(new ExplosiveBarrelTarget(w * 0.88, gY));
+    this.targets.push(new ExplosiveBarrelTarget(w * 0.68, gY));
+    this.targets.push(new ExplosiveBarrelTarget(w * 0.90, gY));
   }
 
   setupSteelChallenge() {
@@ -957,10 +1023,7 @@ class BallisticsRange {
     // Update targets
     for (let i = this.targets.length - 1; i >= 0; i--) {
       const t = this.targets[i];
-      t.update(dt, this.groundY);
-      if (t.type === 'explosive_barrel') {
-        t.update(dt, this);
-      }
+      t.update(dt, this.groundY, this);
       if (t.destroyed && t.type === 'clay_disc') {
         this.targets.splice(i, 1);
       }
@@ -1030,92 +1093,164 @@ class BallisticsRange {
 
     for (let pIdx = projectiles.length - 1; pIdx >= 0; pIdx--) {
       const proj = projectiles[pIdx];
-      const prevPos = proj.trail[0] || { x: proj.x - proj.vx * 0.016, y: proj.y - proj.vy * 0.016 };
+      const prevPos = proj.trail[0] || {
+        x: proj.x - proj.vx * 0.016,
+        y: proj.y - proj.vy * 0.016
+      };
 
-      // 1. Ricochet Plate Collision Check
-      for (const plate of this.ricochetPlates) {
-        const hit = plate.checkBulletIntersection(prevPos, proj);
-        if (hit && proj.ricochetCount < proj.maxRicochets) {
+      let segStart = prevPos;
+      let consumed = false;
+
+      // Resolve every hit along the segment travelled this frame, nearest first,
+      // so a piercing round can chain through several aligned targets.
+      for (let pass = 0; pass < 6 && !consumed; pass++) {
+        const hit = this.findNearestHit(segStart, proj, proj);
+        if (!hit) break;
+
+        const impact = pointOnSegment(segStart, proj, hit.t);
+        proj.x = impact.x;
+        proj.y = impact.y;
+
+        // --- Ballistic cover wall stops the round ---
+        if (hit.kind === 'wall') {
+          this.spawnSparks(proj.x, proj.y, -proj.vx * 0.2, 8);
+          if (window.audioEngine) window.audioEngine.playMechanicalClick(0.5, 400);
+          consumed = true;
+          break;
+        }
+
+        // --- Angled armor plate deflects the round (bank shot) ---
+        if (hit.kind === 'plate') {
+          const plate = hit.ref;
           proj.ricochetCount++;
-          proj.x = hit.x;
-          proj.y = hit.y;
-
-          // Reflect velocity: v' = v - 2(v . n)n
+          this.bankShots++;
           const dot = proj.vx * plate.nx + proj.vy * plate.ny;
           proj.vx = (proj.vx - 2 * dot * plate.nx) * 0.92;
           proj.vy = (proj.vy - 2 * dot * plate.ny) * 0.92;
 
-          // Sound & sparks
           if (window.audioEngine) window.audioEngine.playRicochet();
-          this.spawnSparks(hit.x, hit.y, proj.vx * 0.1, 16);
-          this.addScorePopup(`BANK SHOT x${proj.ricochetCount}`, hit.x, hit.y - 20, '#00e5ff');
+          this.spawnSparks(impact.x, impact.y, proj.vx * 0.1, 16);
+          this.addScorePopup(`BANK SHOT x${proj.ricochetCount}`, impact.x, impact.y - 20, '#00e5ff');
+          // The deflected round leaves along the reflected vector from the next frame.
           break;
         }
-      }
 
-      // 2. Cover Wall Collision Check (Ricochet mode)
-      if (this.mode === 'ricochet' && this.coverWall) {
-        const cw = this.coverWall;
-        if (
-          proj.x >= cw.x &&
-          proj.x <= cw.x + cw.width &&
-          proj.y >= cw.y &&
-          proj.y <= cw.y + cw.height
-        ) {
-          // Bullet stopped by ballistic shield
-          this.spawnSparks(proj.x, proj.y, -proj.vx * 0.2, 8);
-          if (window.audioEngine) window.audioEngine.playMechanicalClick(0.5, 400);
-          projectiles.splice(pIdx, 1);
-          continue;
+        // --- Destructible target hit ---
+        const target = hit.ref;
+        proj.piercedTargets.add(target);
+        this.shotsHit++;
+        this.combo++;
+        if (this.combo > this.maxCombo) {
+          this.maxCombo = this.combo;
         }
-      }
 
-      // 3. Destructible Target Collision Check
-      let bulletConsumed = false;
+        // Combo Multiplier: 1x, 2x, 3x, 5x
+        let comboMult = 1.0;
+        if (this.combo >= 15) comboMult = 5.0;
+        else if (this.combo >= 10) comboMult = 3.0;
+        else if (this.combo >= 5) comboMult = 2.0;
 
-      for (let tIdx = 0; tIdx < this.targets.length; tIdx++) {
-        const target = this.targets[tIdx];
-        if (proj.piercedTargets.has(target)) continue;
+        // Bank Shot Multiplier
+        const bankMult = proj.ricochetCount > 0 ? (proj.ricochetCount + 1) : 1;
 
-        if (target.checkHit(proj)) {
-          proj.piercedTargets.add(target);
-          this.shotsHit++;
-          this.combo++;
-          if (this.combo > this.maxCombo) {
-            this.maxCombo = this.combo;
-          }
+        const hitResult = target.onHit(proj, this);
+        if (hitResult) {
+          const finalPoints = Math.round(hitResult.points * comboMult * bankMult);
+          this.score += finalPoints;
 
-          // Combo Multiplier: 1x, 2x, 3x, 5x
-          let comboMult = 1.0;
-          if (this.combo >= 15) comboMult = 5.0;
-          else if (this.combo >= 10) comboMult = 3.0;
-          else if (this.combo >= 5) comboMult = 2.0;
-
-          // Bank Shot Multiplier
-          const bankMult = proj.ricochetCount > 0 ? (proj.ricochetCount + 1) : 1;
-
-          const hitResult = target.onHit(proj, this);
-          if (hitResult) {
-            const finalPoints = Math.round(hitResult.points * comboMult * bankMult);
-            this.score += finalPoints;
-
-            let labelText = `${hitResult.label} +${finalPoints}`;
-            if (comboMult > 1) labelText += ` (${comboMult}x COMBO)`;
-            this.addScorePopup(labelText, proj.x, proj.y - 25, comboMult > 1 ? '#00e676' : '#ffd54f');
-          }
-
-          // Penetration physics check
-          proj.penetration--;
-          if (proj.penetration <= 0) {
-            bulletConsumed = true;
-            break;
-          }
+          let labelText = `${hitResult.label} +${finalPoints}`;
+          if (comboMult > 1) labelText += ` (${comboMult}x COMBO)`;
+          this.addScorePopup(labelText, proj.x, proj.y - 25, comboMult > 1 ? '#00e676' : '#ffd54f');
         }
+
+        // Penetration physics check
+        proj.penetration--;
+        if (proj.penetration <= 0) {
+          consumed = true;
+          break;
+        }
+        segStart = impact;
       }
 
-      if (bulletConsumed) {
+      if (consumed) {
         projectiles.splice(pIdx, 1);
       }
+    }
+  }
+
+  /**
+   * Find the closest collision along a projectile segment, considering the
+   * ballistic cover wall, ricochet plates and every destructible target.
+   * Returns { t, kind, ref } or null.
+   */
+  findNearestHit(p1, p2, proj) {
+    let best = null;
+
+    // Ballistic cover wall (Steel Ricochet Range)
+    if (this.mode === 'ricochet' && this.coverWall) {
+      const cw = this.coverWall;
+      const t = sweptRectHit(p1, p2, cw.x, cw.y, cw.x + cw.width, cw.y + cw.height);
+      if (t >= 0 && (!best || t < best.t)) {
+        best = { t, kind: 'wall', ref: cw };
+      }
+    }
+
+    // Angled armor plates
+    for (const plate of this.ricochetPlates) {
+      if (proj.ricochetCount >= proj.maxRicochets) break;
+      const hit = plate.checkBulletIntersection(p1, p2);
+      if (hit && (!best || hit.t < best.t)) {
+        best = { t: hit.t, kind: 'plate', ref: plate };
+      }
+    }
+
+    // Destructible targets
+    for (const target of this.targets) {
+      if (proj.piercedTargets.has(target)) continue;
+      const t = this.sweptTargetHit(target, p1, p2, proj);
+      if (t >= 0 && (!best || t < best.t)) {
+        best = { t, kind: 'target', ref: target };
+      }
+    }
+
+    return best;
+  }
+
+  /**
+   * Continuous collision test of a projectile segment against one target.
+   * Returns the parametric hit position (0..1) or -1 when there is no hit.
+   */
+  sweptTargetHit(target, p1, p2, proj) {
+    const bulletR = proj && proj.radius ? proj.radius : 3;
+
+    switch (target.type) {
+      case 'steel_plate': {
+        if (target.isDown) return -1;
+        return sweptCircleHit(p1, p2, target.x, target.y, target.radius + bulletR);
+      }
+      case 'swinging_pendulum': {
+        const bob = target.getBobPosition();
+        return sweptCircleHit(p1, p2, bob.x, bob.y, target.radius + bulletR);
+      }
+      case 'glass_bottle': {
+        if (target.destroyed) return -1;
+        return sweptRectHit(p1, p2,
+          target.x - target.width / 2, target.y - target.height,
+          target.x + target.width / 2, target.y);
+      }
+      case 'explosive_barrel': {
+        if (target.destroyed) return -1;
+        return sweptRectHit(p1, p2,
+          target.x - target.width / 2, target.y - target.height,
+          target.x + target.width / 2, target.y);
+      }
+      case 'clay_disc': {
+        if (target.destroyed) return -1;
+        return sweptEllipseHit(p1, p2, target.x, target.y,
+          target.radiusX, target.radiusY, bulletR);
+      }
+      default:
+        return -1;
     }
   }
 
@@ -1168,6 +1303,7 @@ class BallisticsRange {
 • Score: ${this.score.toLocaleString()} PTS
 • Accuracy: ${acc}% (${this.shotsHit}/${this.shotsFired})
 • Max Combo: ${this.maxCombo}x Streak
+• Bank Shots: ${this.bankShots}
 • Rating Rank: [${rank}]
 ══════════════════════════════════════
 Play Ballistics Lab: https://hkumar10403.github.io/ballistics-lab-2d/`;
@@ -1210,7 +1346,27 @@ Play Ballistics Lab: https://hkumar10403.github.io/ballistics-lab-2d/`;
       ctx.restore();
     }
 
-    // 4. Draw Destructible Targets
+    // 4. Elevated bottle shelf (drawn under the bottles so they read as a set)
+    if (this.bottleShelf) {
+      const s = this.bottleShelf;
+      ctx.save();
+      ctx.fillStyle = '#3b4a52';
+      ctx.fillRect(s.x - s.width / 2, s.y, s.width, s.height);
+      ctx.fillStyle = '#263238';
+      ctx.fillRect(s.x - s.width / 2, s.y + s.height, s.width, 6);
+      // Bracket supports
+      ctx.strokeStyle = '#455a64';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(s.x - s.width / 2 + 10, s.y + s.height);
+      ctx.lineTo(s.x - s.width / 2 + 10, gY);
+      ctx.moveTo(s.x + s.width / 2 - 10, s.y + s.height);
+      ctx.lineTo(s.x + s.width / 2 - 10, gY);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // 5. Draw Destructible Targets
     for (const t of this.targets) {
       t.draw(ctx, gY);
     }

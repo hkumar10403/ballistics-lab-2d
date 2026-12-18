@@ -188,6 +188,8 @@
       // Initialize Simulation Engines
       const weaponManager = new WeaponManager(canvas);
       const range = new BallisticsRange(canvas, weaponManager);
+      // Single source of truth for shot statistics across every firing path.
+      weaponManager.onShotFired = () => range.recordShotFired();
 
       // Canvas Scaling & DPI
       function resize() {
@@ -211,6 +213,15 @@
         ensureAudio();
         welcomeOverlay.classList.add('hidden');
       });
+
+      // Autostart support: `?autostart=1` jumps straight into the live range
+      // (used for embedding, automated testing and the README live-demo link).
+      if (new URLSearchParams(window.location.search).get('autostart') === '1') {
+        welcomeOverlay.classList.add('hidden');
+      }
+
+      // Debug / automation handle (read-only pointer to the live simulation)
+      window.__BL = { weaponManager: weaponManager, range: range, audio: window.audioEngine };
 
       // Coordinate helper
       function getCoords(e) {
@@ -238,8 +249,7 @@
           const pt = getCoords(e);
           weaponManager.targetAim.x = pt.x;
           weaponManager.targetAim.y = pt.y;
-          const fired = weaponManager.triggerFire(pt.x, pt.y);
-          if (fired) range.recordShotFired();
+          weaponManager.triggerFire(pt.x, pt.y);
         } else if (e.button === 2) { // Right click slow-mo
           e.preventDefault();
           weaponManager.toggleSlowMo();
@@ -268,17 +278,32 @@
       }, { passive: false });
 
       // Fire Button
+      // Uses pointerdown for low-latency tactile response, with a click fallback
+      // (keyboard activation / assistive tech) guarded against double-firing.
+      let lastPointerFire = 0;
+      function fireOnce() {
+        ensureAudio();
+        weaponManager.triggerFire(weaponManager.targetAim.x, weaponManager.targetAim.y);
+      }
       btnFire.addEventListener('pointerdown', (e) => {
         e.preventDefault();
-        ensureAudio();
-        const fired = weaponManager.triggerFire(weaponManager.targetAim.x, weaponManager.targetAim.y);
-        if (fired) range.recordShotFired();
+        lastPointerFire = performance.now();
+        fireOnce();
+      });
+      btnFire.addEventListener('click', () => {
+        if (performance.now() - lastPointerFire < 400) return; // pointerdown already handled it
+        fireOnce();
       });
 
       // Reload Button
+      let lastPointerReload = 0;
       btnReload.addEventListener('pointerdown', (e) => {
         e.preventDefault();
-        ensureAudio();
+        lastPointerReload = performance.now();
+        weaponManager.startReload();
+      });
+      btnReload.addEventListener('click', () => {
+        if (performance.now() - lastPointerReload < 400) return;
         weaponManager.startReload();
       });
 

@@ -640,4 +640,5 @@ class SoundSystem {
 }
 
 // Global Sound Instance
+window.SoundSystem = SoundSystem;
 window.audioEngine = new SoundSystem();

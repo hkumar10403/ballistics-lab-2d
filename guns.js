@@ -5,6 +5,12 @@
  * laser sights, recoil spring recovery, piercing ballistics, and bullet-time focus.
  */
 
+/**
+ * Shared projectile gravity (px/s²). Kept light so long range shots stay
+ * satisfying, while still showing a visible, correctable ballistic arc.
+ */
+const BULLET_GRAVITY = 30;
+
 class Projectile {
   constructor(options) {
     this.x = options.x;
@@ -29,7 +35,7 @@ class Projectile {
     this.isPiercing = options.isPiercing || false;
   }
 
-  update(dt, gravity = 80) {
+  update(dt, gravity = BULLET_GRAVITY) {
     this.life -= dt;
     this.trail.unshift({ x: this.x, y: this.y });
     if (this.trail.length > this.maxTrail) {
@@ -38,7 +44,7 @@ class Projectile {
 
     this.x += this.vx * dt;
     this.y += this.vy * dt;
-    this.vy += gravity * dt; // slight ballistic bullet drop over long distance
+    this.vy += gravity * dt; // gentle ballistic drop over long distance
   }
 
   draw(ctx) {
@@ -440,6 +446,11 @@ class WeaponManager {
     w.currentAmmo--;
     this.fireTimer = w.fireRate;
 
+    // Notify the range so shot statistics stay accurate on every firing path.
+    if (typeof this.onShotFired === 'function') {
+      this.onShotFired();
+    }
+
     // Calculate barrel muzzle position
     const muzzle = this.getMuzzlePosition();
 
@@ -831,17 +842,47 @@ class WeaponManager {
     const aimY = this.targetAim.y;
 
     ctx.save();
-    // Fine mil-dot trajectory preview
-    ctx.setLineDash([4, 6]);
-    ctx.beginPath();
-    ctx.moveTo(muzzle.x, muzzle.y);
-    ctx.lineTo(aimX, aimY);
-    ctx.strokeStyle = 'rgba(0, 230, 118, 0.35)';
-    ctx.lineWidth = 1.2;
-    ctx.stroke();
-    ctx.setLineDash([]);
 
-    // Reticle brackets around target aim
+    // Predicted ballistic trajectory (true parabolic arc with gravity).
+    const speed = this.current.bulletSpeed;
+    const dx = aimX - muzzle.x;
+    const dy = aimY - muzzle.y;
+    const dist = Math.hypot(dx, dy);
+    const vx = (dx / dist) * speed;
+    const vy = (dy / dist) * speed;
+
+    // Time of flight to the aim point
+    const tof = Math.max(0.08, Math.abs(dist / (vx || 1)));
+    const steps = 26;
+    ctx.beginPath();
+    for (let i = 0; i <= steps; i++) {
+      const t = (tof * i) / steps;
+      const px = muzzle.x + vx * t;
+      const py = muzzle.y + vy * t + 0.5 * BULLET_GRAVITY * t * t;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = 'rgba(0, 230, 118, 0.45)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // Impact marker showing where the round actually lands
+    const impactY = aimY + 0.5 * BULLET_GRAVITY * tof * tof;
+    ctx.beginPath();
+    ctx.arc(aimX, impactY, 3, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(0, 230, 118, 0.85)';
+    ctx.fill();
+
+    // Mil-dot style range ticks along the trajectory
+    ctx.fillStyle = 'rgba(0, 230, 118, 0.6)';
+    for (let i = 1; i < 5; i++) {
+      const t = (tof * i) / 5;
+      const px = muzzle.x + vx * t;
+      const py = muzzle.y + vy * t + 0.5 * BULLET_GRAVITY * t * t;
+      ctx.fillRect(px - 1, py - 5, 2, 4);
+    }
+
+    // Reticle brackets around the aim point
     ctx.strokeStyle = 'rgba(0, 230, 118, 0.7)';
     ctx.lineWidth = 1.5;
     const size = 14;
@@ -1030,3 +1071,4 @@ class WeaponManager {
 window.WeaponManager = WeaponManager;
 window.Projectile = Projectile;
 window.BrassCasing = BrassCasing;
+window.BULLET_GRAVITY = BULLET_GRAVITY;

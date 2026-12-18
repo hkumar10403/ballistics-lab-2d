@@ -1,0 +1,29 @@
+{
+  "name": "ballistics-lab-2d",
+  "version": "2.0.0",
+  "private": true,
+  "description": "BALLISTICS LAB - physics-driven 2D shooting range & ballistics simulator with procedural Web Audio.",
+  "scripts": {
+    "serve": "python -m http.server 8777 --bind 127.0.0.1",
+    "verify": "node tests/verify.cjs",
+    "test:e2e": "node tests/e2e.cjs",
+    "test:screenshots": "node tests/screenshots.cjs",
+    "assets": "python tools/make_assets.py",
+    "test": "node tests/verify.cjs && node tests/e2e.cjs"
+  },
+  "keywords": [
+    "game",
+    "shooting-range",
+    "ballistics",
+    "canvas",
+    "web-audio",
+    "physics"
+  ],
+  "author": "hkumar10403",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hkumar10403/ballistics-lab-2d.git"
+  },
+  "homepage": "https://hkumar10403.github.io/ballistics-lab-2d/"
+}
